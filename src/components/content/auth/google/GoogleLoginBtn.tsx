@@ -60,7 +60,6 @@ export const GoogleLoginBtn = () => {
         return;
       }
 
-      // 5️⃣ Điều hướng
       if (accountData.fullName?.trim()) {
         navigate("/home", { state: { fromLogin: true } });
       } else {

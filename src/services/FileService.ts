@@ -11,7 +11,6 @@ export interface FileUrlResponse {
 }
 
 const FileService = {
-  // Upload file lên server
   uploadPicture: (file: File): Promise<UploadResponse> => {
     const formData = new FormData();
     formData.append("file", file);
@@ -23,11 +22,9 @@ const FileService = {
       .then((res) => res.data as UploadResponse);
   },
 
-  // Lấy URL của file từ file_id
-  getFileUrl: (fileId: string): Promise<FileUrlResponse> => {
-    return axiosInstance
-      .get(`/file/${fileId}`)
-      .then((res) => res.data as FileUrlResponse);
+  getFileUrl: (fileId: string) => {
+    // 👇 chỉ build URL trực tiếp
+    return `${axiosInstance.defaults.baseURL}/file/${fileId}`;
   },
 };
 

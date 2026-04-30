@@ -91,6 +91,9 @@ const ListPost: React.FC<ProfilePostProps> = ({
     Record<string, Post>
   >({});
   const [reloadFlag, setReloadFlag] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const defaultReact: ReactType = {
     love: [],
@@ -151,13 +154,15 @@ const ListPost: React.FC<ProfilePostProps> = ({
     }
   };
 
-  const fetchPosts = async () => {
+  const fetchPosts = async (isLoadMore = false) => {
+    if (isLoadMore && (loading || !hasMore)) return;
+    setLoading(true);
     try {
-      console.log("tétttttttttt", currentUserEmail);
       let res;
 
       if (listPostSearch && listPostSearch.length > 0) {
         setPosts(listPostSearch);
+        setLoading(false);
         return;
       }
 
@@ -169,15 +174,53 @@ const ListPost: React.FC<ProfilePostProps> = ({
         res = await postAPI.getAll();
       }
 
-      setPosts(res.post_list || []);
+      const newPosts: Post[] = res.post_list || [];
+
+      if (isLoadMore) {
+        setPosts((prev) => {
+          const existingIds = new Set(prev.map((p) => p._id));
+          const unique = newPosts.filter((p) => !existingIds.has(p._id));
+
+          if (unique.length === 0) {
+            setHasMore(false);
+            return prev;
+          }
+
+          return [...prev, ...unique];
+        });
+      } else {
+        setPosts(newPosts);
+      }
     } catch (err) {
       console.error("❌ Lỗi fetch posts:", err);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
+    setHasMore(true);
+    setPosts([]);
     fetchPosts();
   }, [email, listPostSearch, reloadFlag]);
+
+  /* ---------- INFINITE SCROLL (only for main feed) ---------- */
+  useEffect(() => {
+    if (!hasMore || loading || email || archive || (listPostSearch && listPostSearch.length > 0)) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          fetchPosts(true);
+        }
+      },
+      { threshold: 0.1 },
+    );
+
+    const el = sentinelRef.current;
+    if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, email, archive, listPostSearch]);
 
   useEffect(() => {
     if (!posts.length) return;
@@ -1253,6 +1296,36 @@ const ListPost: React.FC<ProfilePostProps> = ({
             </div>
           );
         })}
+
+        {/* Sentinel: trigger load more khi scroll đến cuối */}
+        {!email && !archive && !listPostSearch?.length && (
+          <div ref={sentinelRef} style={{ height: 1 }}>
+            {loading && hasMore && (
+              <p style={{ textAlign: "center", padding: "16px 0", color: "#888" }}>
+                Đang tải thêm bài viết...
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Đã xem hết tất cả bài viết */}
+        {!hasMore && !email && !archive && !listPostSearch?.length && (
+          <div className="end-of-feed">
+            <p>Bạn đã xem hết tất cả bài viết</p>
+            <span
+              className="back-to-top"
+              onClick={() => {
+                const container = document.querySelector(".main-right-side");
+                if (container) {
+                  container.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }}
+            >
+              Quay lại trang đầu
+            </span>
+          </div>
+        )}
+
         {isPostDetailOpen && activePost && (
           <PostDetail
             activePost={activePost}

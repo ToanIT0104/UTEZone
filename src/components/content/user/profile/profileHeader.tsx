@@ -11,9 +11,9 @@ import { postAPI } from "../../../../services/PostService";
 import EditIcon from "@mui/icons-material/Edit";
 import { messageAPI } from "../chat/messageService";
 import ChatDialog from "../chat/ChatDialog";
+import useConversations from "../chat/useConversation";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import ReportModal from "../report/reportModal";
-import { de } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
 import { ToastService } from "../../../../services/ToastService";
 
@@ -33,6 +33,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ email }) => {
   const [openReportModal, setOpenReportModal] = useState(false);
   const [reportEmail, setReportEmail] = useState<string | null>(null);
   const navigate = useNavigate();
+  const { list, refetch } = useConversations();
 
   let token = localStorage.getItem("token");
   interface JwtPayload {
@@ -126,7 +127,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ email }) => {
     if (!currentUserEmail) return;
 
     try {
-      await messageAPI.send(email!, "Bắt đầu trò chuyện!");
+      await messageAPI.send(email!, { content: "Bắt đầu trò chuyện!" });
       console.log("Đã gửi tin nhắn hello");
     } catch (err) {
       console.error("Lỗi gửi tin nhắn:", err);
@@ -318,7 +319,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ email }) => {
       )}
       {openMessage && (
         <div ref={boxRef} className="chat-fixed">
-          <ChatDialog onClose={() => setOpenMessage(false)} />
+          <ChatDialog onClose={() => setOpenMessage(false)} list={list} refetch={refetch} />
         </div>
       )}
       {openReportModal && reportEmail && (

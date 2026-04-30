@@ -14,26 +14,34 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
   const navigate = useNavigate();
   const [account, setAccount] = useState<Account | null>(null);
 
+  const [formData, setFormData] = useState<Partial<UserInfo>>({});
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const [showSuggestModal, setShowSuggestModal] = useState(false);
+  const [suggestUsers, setSuggestUsers] = useState<any[]>([]);
+
   useEffect(() => {
     const accData = localStorage.getItem("account");
     if (accData) {
-      setAccount(JSON.parse(accData));
+      const parsed = JSON.parse(accData);
+      setAccount(parsed);
     }
   }, []);
 
-  const initialInfo: Partial<UserInfo> = account?.userInfo || {};
-
-  const [formData, setFormData] = useState<Partial<UserInfo>>({
-    fullName: initialInfo.fullName || "",
-    phone: initialInfo.phone || "",
-    address: initialInfo.address || "",
-    day_of_birth: initialInfo.day_of_birth || "",
-    description: initialInfo.description || "",
-    department: initialInfo.department || "",
-  });
-
-  const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (account?.userInfo) {
+      setFormData({
+        fullName: account.userInfo.fullName || "",
+        phone: account.userInfo.phone || "",
+        address: account.userInfo.address || "",
+        day_of_birth: account.userInfo.day_of_birth || "",
+        description: account.userInfo.description || "",
+        department: account.userInfo.department || "",
+        avatar: account.userInfo.avatar || "",
+      });
+    }
+  }, [account]);
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -42,6 +50,23 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleFollow = async (email: string) => {
+    try {
+      await AccountService.follow({
+        owner: account?.email!,
+        client: email,
+      });
+
+      setSuggestUsers((prev) =>
+        prev.map((u) =>
+          u.email === email ? { ...u, followed: true } : u
+        )
+      );
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleSubmit = async () => {
@@ -67,7 +92,6 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
     try {
       let avatarId = formData.avatar;
 
-      // 🚀 Nếu chưa có avatar thì upload ảnh default
       if (!avatarId) {
         const response = await fetch(avt_default);
         const blob = await response.blob();
@@ -87,12 +111,17 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
 
       await AccountService.updateProfile(payload);
 
+      // ✅ gọi API đúng (không cần email)
+      const suggestRes = await AccountService.get_suggest_follow({
+        limit: 20,
+      });
+
+      // ✅ đúng field
+      setSuggestUsers(suggestRes.suggestions || []);
+      setShowSuggestModal(true);
+
       setMsg("Cập nhật hồ sơ thành công!");
       if (onDone) onDone();
-
-      setTimeout(() => {
-        navigate("/home");
-      }, 1200);
     } catch (err) {
       console.error(err);
       setMsg("Có lỗi xảy ra. Vui lòng thử lại!");
@@ -109,25 +138,22 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
         <label>Họ và tên *</label>
         <input
           name="fullName"
-          value={formData.fullName}
+          value={formData.fullName || ""}
           onChange={handleChange}
-          placeholder="Nhập họ và tên"
         />
 
         <label>Số điện thoại *</label>
         <input
           name="phone"
-          value={formData.phone}
+          value={formData.phone || ""}
           onChange={handleChange}
-          placeholder="0987654321"
         />
 
         <label>Địa chỉ *</label>
         <input
           name="address"
-          value={formData.address}
+          value={formData.address || ""}
           onChange={handleChange}
-          placeholder="Nhập địa chỉ"
         />
 
         <label>Ngày sinh *</label>
@@ -141,33 +167,21 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
         <label>Phòng ban *</label>
         <select
           name="department"
-          value={formData.department}
+          value={formData.department || ""}
           onChange={handleChange}
         >
           <option value="">-- Chọn phòng ban --</option>
-          <option value="CHÍNH TRỊ LUẬT">CHÍNH TRỊ LUẬT</option>
-          <option value="CƠ KHÍ CHẾ TẠO MÁY">CƠ KHÍ CHẾ TẠO MÁY</option>
-          <option value="CƠ KHÍ ĐỘNG LỰC">CƠ KHÍ ĐỘNG LỰC</option>
-          <option value="CÔNG NGHỆ HÓA HỌC VÀ THỰC PHẨM">
-            CÔNG NGHỆ HÓA HỌC VÀ THỰC PHẨM
-          </option>
           <option value="CÔNG NGHỆ THÔNG TIN">CÔNG NGHỆ THÔNG TIN</option>
           <option value="ĐIỆN - ĐIỆN TỬ">ĐIỆN - ĐIỆN TỬ</option>
-          <option value="IN VÀ TRUYỀN THÔNG">IN VÀ TRUYỀN THÔNG</option>
-          <option value="KHOA HỌC ỨNG DỤNG">KHOA HỌC ỨNG DỤNG</option>
+          <option value="CƠ KHÍ CHẾ TẠO MÁY">CƠ KHÍ CHẾ TẠO MÁY</option>
           <option value="KINH TẾ">KINH TẾ</option>
-          <option value="NGOẠI NGỮ">NGOẠI NGỮ</option>
-          <option value="THỜI TRANG VÀ DU LỊCH">THỜI TRANG VÀ DU LỊCH</option>
-          <option value="XÂY DỰNG">XÂY DỰNG</option>
-          <option value="VIỆN SƯ PHẠM KỸ THUẬT">VIỆN SƯ PHẠM KỸ THUẬT</option>
         </select>
 
         <label>Giới thiệu bản thân *</label>
         <textarea
           name="description"
-          value={formData.description}
+          value={formData.description || ""}
           onChange={handleChange}
-          placeholder="Mô tả ngắn gọn..."
         />
       </div>
 
@@ -176,6 +190,40 @@ const CompleteProfile = ({ onDone }: CompleteProfileProps) => {
       <button className="cp-btn" onClick={handleSubmit} disabled={loading}>
         {loading ? "Đang lưu..." : "Lưu thông tin"}
       </button>
+
+      {/* MODAL */}
+      {showSuggestModal && (
+        <div className="modal-suggest-overlay">
+          <div className="modal-suggest">
+            <h3>Gợi ý kết bạn</h3>
+
+            <div className="suggest-list">
+              {suggestUsers.map((user) => (
+                <div key={user.email} className="suggest-item">
+                  <img src={user.avatar} alt="" />
+                  <span>{user.fullName}</span>
+
+                  <button
+                    onClick={() => handleFollow(user.email)}
+                    disabled={user.followed}
+                  >
+                    {user.followed ? "Đã follow" : "Follow"}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => {
+                setShowSuggestModal(false);
+                navigate("/home");
+              }}
+            >
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

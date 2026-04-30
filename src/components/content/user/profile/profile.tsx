@@ -17,11 +17,13 @@ import BookmarkIcon from '@mui/icons-material/Bookmark';
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
 
 import ChatDialog from "../chat/ChatDialog";
+import useConversations from "../chat/useConversation";
 
 function Profile() {
   const { email } = useParams<{ email: string }>();
 
   const [openMessage, setOpenMessage] = useState(false);
+  const { list, refetch } = useConversations();
   const [activeTab, setActiveTab] = useState<"posts" |"album"| "archived" | "saved">(
     "posts",
   );
@@ -106,7 +108,7 @@ function Profile() {
         {/* ====== CHAT BOX ====== */}
         {openMessage && (
           <div ref={boxRef} className="chat-fixed">
-            <ChatDialog onClose={() => setOpenMessage(false)} />
+            <ChatDialog onClose={() => setOpenMessage(false)} list={list} refetch={refetch} />
           </div>
         )}
       </div>

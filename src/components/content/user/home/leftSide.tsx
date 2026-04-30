@@ -18,6 +18,7 @@ import { ToastService } from "../../../../services/ToastService";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import { jwtDecode } from "jwt-decode";
 import ReportHistoryModal from "../report/reportHistory";
+import DepartmentModal from "../relationship/department";
 
 const LeftSide = () => {
   const [openCreatePost, setOpenCreatePost] = useState<boolean>(false);
@@ -34,6 +35,8 @@ const LeftSide = () => {
   const [openReportModal, setOpenReportModal] = useState(false);
 
   const [departments, setDepartments] = useState<any[]>([]);
+  const [departmentsPreview, setDepartmentsPreview] = useState<any[]>([]);
+  const [openDepartmentModal, setOpenDepartmentModal] = useState(false);
 
   const [storys, setStorys] = useState<UserStory[]>([]);
   interface UserStory {
@@ -99,20 +102,31 @@ const LeftSide = () => {
   useEffect(() => {
     const fetchDepartments = async () => {
       try {
-        const res = await AccountService.get_account_info("Moderator");
+        const res = await AccountService.get_mod();
+        const accounts = res.account_list || [];
 
-        const data = await Promise.all(
-          res.map(async (email: string) => {
-            const info = await AccountService.get_account_info(email);
-            return {
-              email,
-              fullName: info.fullName,
-              avatar: info.avatar,
-            };
-          }),
-        );
+        const getDetails = async (emails: string[]) => {
+          return Promise.all(
+            emails.map(async (email) => {
+              const info = await AccountService.get_account_info(email);
 
-        setDepartments(data);
+              return {
+                email,
+                fullName: info.fullName,
+                avatar: info.avatar, // ✔ giống followers
+              };
+            }),
+          );
+        };
+
+        const emails = accounts.map((item: any) => item.email);
+
+        const data = await getDetails(emails);
+
+        console.log("Khoa data:", data);
+
+        setDepartments(data); // full
+        setDepartmentsPreview(data.slice(0, 2)); // preview 2
       } catch (err) {
         console.error("❌ Lỗi lấy danh sách khoa:", err);
       }
@@ -120,6 +134,7 @@ const LeftSide = () => {
 
     fetchDepartments();
   }, []);
+
   const handleLogout = async () => {
     if (!token) return;
     try {
@@ -132,6 +147,11 @@ const LeftSide = () => {
   };
 
   const handleOpenModal = (tabIndex: number) => {
+    if (tabIndex === 2) {
+      setOpenDepartmentModal(true);
+      return;
+    }
+
     setModalTab(tabIndex);
     setRelationshipModalOpen(true);
   };
@@ -273,7 +293,7 @@ const LeftSide = () => {
             <div className="side-divider" />
             {renderRelationSection("Đang theo dõi", followedPreview, 1)}
             <div className="side-divider" />
-            {renderRelationSection("Khoa", departments, 2)}
+            {renderRelationSection("Khoa", departmentsPreview, 2)}
           </div>
 
           <div className="bellowPart">
@@ -341,6 +361,11 @@ const LeftSide = () => {
       <ReportHistoryModal
         isOpen={openReportModal}
         onClose={() => setOpenReportModal(false)}
+      />
+      <DepartmentModal
+        isOpen={openDepartmentModal}
+        onClose={() => setOpenDepartmentModal(false)}
+        data={departments}
       />
     </>
   );

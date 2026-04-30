@@ -6,6 +6,11 @@ import {
 } from "react-router-dom";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { jwtDecode } from "jwt-decode";
+import { useEffect, useRef } from "react";
+import { toast } from "react-toastify";
+
+// ----- SERVICES -----
+import { announceAPI } from "./services/AnnounceService";
 
 // ----- AUTH -----
 import SignUp from "./components/content/auth/signup/SignUp";
@@ -21,6 +26,7 @@ import CompleteProfile from "./components/content/user/profile/completeProfile";
 import UserLayout from "./UserLayout";
 import WelcomePage from "./welcomePage";
 import ToastProvider from "./components/content/user/common/toastProvider";
+import { ToastService } from "./services/ToastService";
 
 // ----- ADMIN -----
 import AdminDashboard from "./components/content/admin/AdminDashboard";
@@ -65,8 +71,6 @@ const RootRedirect = () => {
 };
 
 /* ================== GUARDS ================== */
-
-// CHỈ CHƯA LOGIN
 const GuestGuard = ({ children }: { children: JSX.Element }) => {
   const auth = getAuthInfo();
 
@@ -79,7 +83,6 @@ const GuestGuard = ({ children }: { children: JSX.Element }) => {
   return <Navigate to="/home" replace />;
 };
 
-// CHỈ USER + MODERATOR
 const UserOnlyGuard = ({ children }: { children: JSX.Element }) => {
   const auth = getAuthInfo();
 
@@ -89,11 +92,9 @@ const UserOnlyGuard = ({ children }: { children: JSX.Element }) => {
     return <Navigate to="/admin" replace />;
   }
 
-  // User & Moderator OK
   return children;
 };
 
-// CHỈ ADMIN
 const AdminOnlyGuard = ({ children }: { children: JSX.Element }) => {
   const auth = getAuthInfo();
 
@@ -108,6 +109,44 @@ const AdminOnlyGuard = ({ children }: { children: JSX.Element }) => {
 
 /* ================== APP ================== */
 function App() {
+  const prevIdsRef = useRef<Set<string>>(new Set());
+  const isFirstLoadRef = useRef(true);
+
+  useEffect(() => {
+    const fetchAnnounce = async () => {
+      try {
+        const res = await announceAPI.getAllAnnounce();
+        const list = res?.announce_list || [];
+
+        const currentIds = new Set<string>(list.map((item: any) => item._id));
+
+        // 👉 LẦN ĐẦU: chỉ set state, KHÔNG toast
+        if (isFirstLoadRef.current) {
+          prevIdsRef.current = currentIds;
+          isFirstLoadRef.current = false;
+          return;
+        }
+
+        // 👉 TỪ LẦN SAU: mới toast
+        list.forEach((item: any) => {
+          if (!prevIdsRef.current.has(item._id)) {
+            ToastService.info(item.contentAnnounce);
+          }
+        });
+
+        prevIdsRef.current = currentIds;
+      } catch (err) {
+        console.error("announce error:", err);
+      }
+    };
+
+    fetchAnnounce(); // lần đầu
+
+    const interval = setInterval(fetchAnnounce, 20000); // 60s
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
       <ToastProvider />
@@ -117,7 +156,7 @@ function App() {
           {/* ROOT */}
           <Route path="/" element={<RootRedirect />} />
 
-          {/* ===== ADMIN ONLY ===== */}
+          {/* ADMIN */}
           <Route
             path="/admin/*"
             element={
@@ -127,7 +166,7 @@ function App() {
             }
           />
 
-          {/* ===== GUEST ONLY ===== */}
+          {/* GUEST */}
           <Route
             path="/welcome"
             element={
@@ -177,7 +216,7 @@ function App() {
             }
           />
 
-          {/* ===== USER + MODERATOR ONLY ===== */}
+          {/* USER + MOD */}
           <Route
             element={
               <UserOnlyGuard>
@@ -192,7 +231,7 @@ function App() {
             <Route path="/complete-profile" element={<CompleteProfile />} />
           </Route>
 
-          {/* ===== FALLBACK ===== */}
+          {/* FALLBACK */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { searchAPI } from "../../../../services/SearchService";
 
@@ -16,6 +16,9 @@ const SearchSide = () => {
   const [postResults, setPostResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
+  // ✅ FIX TYPE (chuẩn)
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!keyword) return;
 
@@ -25,14 +28,22 @@ const SearchSide = () => {
         if (tab === "users") {
           const res = await searchAPI.searchAccount(keyword);
           setUserResults(res.account_list || []);
-        } else if (tab === "posts") {
+        } else {
           const res = await searchAPI.searchPost(keyword);
           setPostResults(res.post_list || []);
         }
       } catch (err) {
-        console.error(err);
+        console.error("❌ Search error:", err);
       } finally {
         setLoading(false);
+
+        // ✅ scroll về đầu (đúng container)
+        setTimeout(() => {
+          containerRef.current?.scrollTo({
+            top: 0,
+            behavior: "auto", // ❌ bỏ "instant" (không hợp lệ)
+          });
+        }, 0);
       }
     };
 
@@ -40,7 +51,7 @@ const SearchSide = () => {
   }, [keyword, tab]);
 
   return (
-    <div className="searchSide">
+    <div className="searchSide" ref={containerRef}>
       <h2 className="search-title">
         Kết quả tìm kiếm cho: <span>"{keyword}"</span>
       </h2>
@@ -66,7 +77,9 @@ const SearchSide = () => {
         {loading ? (
           <p>Đang tải...</p>
         ) : tab === "posts" ? (
-          <SearchPost posts={postResults} />
+          <SearchPost
+            posts={postResults}
+          />
         ) : (
           <SearchUser users={userResults} />
         )}

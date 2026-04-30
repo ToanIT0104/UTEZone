@@ -1,4 +1,3 @@
-
 import axiosInstance from "../utils/AxiosInstance";
 import type { UserInfo } from "../types/Account";
 
@@ -17,6 +16,26 @@ export interface GetRelationResponse {
   blocks?: string[];
 }
 
+// ===== NEW TYPES =====
+export interface SuggestFollowRequest {
+  limit?: number;
+}
+
+export interface SuggestFollowItem {
+  id: string;
+  email: string;
+  fullName?: string;
+  department?: string;
+  avatar?: string;
+  description?: string;
+  interaction_score?: number;
+  posts_count?: number;
+  comments_count?: number;
+}
+
+export interface SuggestFollowResponse {
+  suggestions: SuggestFollowItem[];
+}
 
 const AccountService = {
   // ===== EXISTING METHODS =====
@@ -73,7 +92,24 @@ const AccountService = {
     );
     return res.data;
   },
+
+  get_mod: async () => {
+    const res = await axiosInstance.get("/account/get_mod");
+    return res.data;
+  },
+
+  // ===== NEW API =====
+  get_suggest_follow: async (
+    data: SuggestFollowRequest
+  ): Promise<SuggestFollowResponse> => {
+    const res = await axiosInstance.get("/account/suggest_follow", {
+      params: {
+        limit: data.limit,
+        // ❗ email KHÔNG cần gửi vì BE lấy từ token
+      },
+    });
+    return res.data;
+  },
 };
 
 export default AccountService;
-

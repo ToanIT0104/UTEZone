@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import useChat from "./useChat";
 import { useAuth } from "./AuthContext";
 import accountAPI from "../../../../services/AccountService";
+import FileService from "../../../../services/FileService";
 import "./MessagePanel.css";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
@@ -11,170 +12,224 @@ type Props = {
   otherEmail: string;
 };
 
+type PreviewItem = {
+  file: File;
+  url: string;
+};
+
+const FILE_BASE_URL = "http://localhost:8000/file";
+
 const MessagePanel: React.FC<Props> = ({ otherEmail }) => {
   const { email: me } = useAuth();
   const { messages, sendMessage } = useChat(otherEmail);
-  const [images, setImages] = useState<File[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
 
+  const [images, setImages] = useState<PreviewItem[]>([]);
+  const [files, setFiles] = useState<PreviewItem[]>([]);
   const [text, setText] = useState("");
+
   const [userInfo, setUserInfo] = useState<{
     fullName: string;
     avatar: string;
   } | null>(null);
 
   const [anim, setAnim] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
+  /* ---------- ANIMATION ---------- */
   useEffect(() => {
     setAnim(true);
     const t = setTimeout(() => setAnim(false), 350);
     return () => clearTimeout(t);
   }, [otherEmail]);
 
-  const bodyRef = useRef<HTMLDivElement>(null);
-
+  /* ---------- AUTO SCROLL ---------- */
   useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    }
   }, [messages]);
 
-  // Load thông tin user
+  /* ---------- LOAD USER ---------- */
   useEffect(() => {
-    const fetchInfo = async () => {
-      try {
-        const data = await accountAPI.get_account_info(otherEmail);
-        setUserInfo({
-          fullName: data.fullName,
-          avatar: data.avatar,
-        });
-      } catch (err) {
-        console.error("Lỗi lấy thông tin user:", err);
-      }
-    };
-
-    fetchInfo();
+    (async () => {
+      const data = await accountAPI.get_account_info(otherEmail);
+      setUserInfo({
+        fullName: data.fullName,
+        avatar: data.avatar,
+      });
+    })();
   }, [otherEmail]);
 
-  const onSend = () => {
-    if (!text.trim()) return;
-    sendMessage(text);
-    setText("");
+  /* ---------- IMAGE UPLOAD PREVIEW ---------- */
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    if (!selected.length) return;
+
+    const mapped = selected.map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+    }));
+
+    setImages((prev) => [...prev, ...mapped]);
   };
+
+  /* ---------- FILE UPLOAD PREVIEW ---------- */
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    if (!selected.length) return;
+
+    const mapped = selected.map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+    }));
+
+    setFiles((prev) => [...prev, ...mapped]);
+  };
+
+  /* ---------- SEND MESSAGE (UPLOAD FILE_ID ONLY) ---------- */
+  const onSend = async () => {
+    if (!text.trim() && !images.length && !files.length) return;
+
+    try {
+      const mediaIds = await Promise.all(
+        images.map((item) =>
+          FileService.uploadPicture(item.file).then((r) => r.file_id),
+        ),
+      );
+
+      const fileIds = await Promise.all(
+        files.map((item) =>
+          FileService.uploadPicture(item.file).then((r) => r.file_id),
+        ),
+      );
+
+      await sendMessage(text, fileIds, mediaIds);
+
+      setText("");
+      setImages([]);
+      setFiles([]);
+    } catch (err) {
+      console.error("Upload error:", err);
+    }
+  };
+  const removeImage = (index: number) => {
+    setImages((prev) => {
+      const copy = [...prev];
+      URL.revokeObjectURL(copy[index].url);
+      copy.splice(index, 1);
+      return copy;
+    });
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => {
+      const copy = [...prev];
+      URL.revokeObjectURL(copy[index].url);
+      copy.splice(index, 1);
+      return copy;
+    });
+  };
+
+  /* ---------- CLEAN URL ---------- */
+  useEffect(() => {
+    return () => {
+      images.forEach((i) => URL.revokeObjectURL(i.url));
+      files.forEach((f) => URL.revokeObjectURL(f.url));
+    };
+  }, [images, files]);
 
   const goToProfile = (email: string) => {
     window.location.href = `/profile/${email}`;
   };
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(e.target.files || []);
-    if (!selected.length) return;
-    setImages((prev) => [...prev, ...selected]);
+
+  const resolveFileUrl = (id: string) =>
+    id.startsWith("http") ? id : `${FILE_BASE_URL}/${id}`;
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      onSend();
+    }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(e.target.files || []);
-    if (!selected.length) return;
-    setFiles((prev) => [...prev, ...selected]);
-  };
-  const isMoreThan6Min = (prev: any, curr: any) => {
-    if (!prev) return true;
-
-    const prevTime = new Date(prev.created_at).getTime();
-    const currTime = new Date(curr.created_at).getTime();
-
-    return currTime - prevTime > 2 * 60 * 1000;
-  };
-
-  const isDifferentDay = (prev: any, curr: any) => {
-    if (!prev) return true;
-
-    const prevDate = new Date(prev.created_at);
-    const currDate = new Date(curr.created_at);
-
-    return (
-      prevDate.getFullYear() !== currDate.getFullYear() ||
-      prevDate.getMonth() !== currDate.getMonth() ||
-      prevDate.getDate() !== currDate.getDate()
-    );
-  };
-  const formatTime = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-
-    return d.toLocaleDateString([], {
-      weekday: "long",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-  };
   return (
     <div className={`panel ${anim ? "panel-animate" : ""}`}>
-      {/* Header */}
+      {/* HEADER */}
       <div className="panel-header">
         <img
           className="postInfoImg"
           src={userInfo?.avatar}
           alt="avatar"
-          style={{ cursor: "pointer" }}
           onClick={() => goToProfile(otherEmail)}
         />
-
-        <div className="postInfoText">
-          <div
-            className="postInfoName"
-            style={{ cursor: "pointer" }}
-            onClick={() => goToProfile(otherEmail)}
-          >
-            {userInfo?.fullName}
-          </div>
+        <div className="postInfoName" onClick={() => goToProfile(otherEmail)}>
+          {userInfo?.fullName}
         </div>
       </div>
 
-      {/* Body */}
+      {/* BODY */}
       <div className="panel-body" ref={bodyRef}>
-        {messages.slice(1).map((m, i, arr) => {
-          const prev = arr[i - 1];
+        {messages.map((m, i) => (
+          <div
+            key={m.id || i}
+            className={`msg-line ${m.sender_email === me ? "me" : "other"}`}
+          >
+            <div className="msg-bubble">
+              {m.content && <div className="msg-text">{m.content}</div>}
+            </div>
 
-          const showDate = isDifferentDay(prev, m);
-          const showTime = !showDate && isMoreThan6Min(prev, m);
-
-          return (
-            <React.Fragment key={i}>
-              {/* 📅 NEW DAY */}
-              {showDate && (
-                <div className="chat-date">{formatDate(m.created_at)}</div>
-              )}
-
-              {/* ⏰ TIME GAP */}
-              {showTime && (
-                <div className="chat-time">
-                  {new Date(m.created_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-              )}
-
-              {/* MESSAGE */}
-              <div
-                className={`msg-line ${m.sender_email === me ? "me" : "other"}`}
-              >
-                <span className="msg-bubble">{m.content}</span>
+            {(m.media ?? []).length > 0 && (
+              <div className="msg-media">
+                {(m.media ?? []).map((id, idx) => (
+                  <img
+                    key={idx}
+                    src={resolveFileUrl(id)}
+                    className="chat-img"
+                  />
+                ))}
               </div>
-            </React.Fragment>
-          );
-        })}
+            )}
+
+            {(m.file ?? []).length > 0 && (
+              <div className="msg-files">
+                {(m.file ?? []).map((id, idx) => (
+                  <a
+                    key={idx}
+                    href={resolveFileUrl(id)}
+                    className="chat-file"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    📎 File {idx + 1}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+
+        {/* PREVIEW */}
+        {images.map((img, i) => (
+          <div key={i} className="preview-img-wrapper">
+            <img src={img.url} className="preview-img" />
+            <button className="remove-btn" onClick={() => removeImage(i)}>
+              ✕
+            </button>
+          </div>
+        ))}
+
+        {files.map((f, i) => (
+          <div key={i} className="preview-file">
+            📎 {f.file.name}
+            <button className="remove-btn" onClick={() => removeFile(i)}>
+              ✕
+            </button>
+          </div>
+        ))}
       </div>
 
-      {/* Input */}
+      {/* INPUT */}
       <div className="panel-input">
-        {/* upload image */}
         <label className="upload-icon">
           <ImageOutlinedIcon />
           <input
@@ -185,7 +240,6 @@ const MessagePanel: React.FC<Props> = ({ otherEmail }) => {
           />
         </label>
 
-        {/* upload file */}
         <label className="upload-icon">
           <AttachFileOutlinedIcon />
           <input type="file" multiple onChange={handleFileUpload} />
@@ -194,15 +248,9 @@ const MessagePanel: React.FC<Props> = ({ otherEmail }) => {
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onKeyDown={handleKeyDown}
           placeholder="Nhập tin nhắn..."
           className="chat-input"
-          rows={1}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              onSend();
-            }
-          }}
         />
 
         <button onClick={onSend}>

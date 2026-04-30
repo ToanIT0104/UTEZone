@@ -1,8 +1,10 @@
 import React from 'react';
 import ChatDialog from './ChatDialog';
+import useConversations from './useConversation';
 
 const ChatFab: React.FC = () => {
   const [open, setOpen] = React.useState(false);
+  const { list, refetch } = useConversations();
 
   return (
     <>
@@ -36,7 +38,7 @@ const ChatFab: React.FC = () => {
             zIndex: 999,
           }}
         >
-          <ChatDialog />
+          <ChatDialog onClose={() => setOpen(false)} list={list} refetch={refetch} />
         </div>
       )}
     </>

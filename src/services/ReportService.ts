@@ -15,4 +15,13 @@ export const reportAPI = {
         axiosInstance
             .put("/report/approve_report", data)
             .then(res => res.data),
+
+    getMyReport: () =>
+        axiosInstance
+            .get("/report/get_my_report")
+            .then(res => res.data),
+    getReportMe: () =>
+        axiosInstance
+            .get("/report/get_report_me")
+            .then(res => res.data),
 };
